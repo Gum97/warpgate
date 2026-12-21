@@ -283,12 +283,14 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin> RedisSession<S> {
         // target's RESP2 replies made e.g. `GET <missing key>` hang forever
         // and desynchronised every later reply. Relaying bytes keeps RESP2,
         // RESP3, pub/sub and pipelining byte-for-byte as the target sent them.
+        let command_log_mode = self.services.config.lock().await.store.redis.command_log;
         let (mut target_io, target_leftover) = client.into_raw();
         let client_parts = self.framed.into_parts();
         let mut client_io = client_parts.io;
         // Read-only tap on the client->target bytes: logs each command, like
-        // PostgreSQL's `Query` lines, without altering what is forwarded.
-        let mut command_logger = CommandLogger::new();
+        // PostgreSQL's `Query` lines, without altering what is forwarded
+        // (`redis.command_log`: full by default, or sampled / off).
+        let mut command_logger = CommandLogger::new(command_log_mode);
         if !client_parts.read_buf.is_empty() {
             // commands the client pipelined right behind AUTH/HELLO
             target_io.write_all(&client_parts.read_buf).await?;

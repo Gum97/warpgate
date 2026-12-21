@@ -9,19 +9,23 @@
 //! forwarded. Arguments are truncated, and secrets in commands that carry
 //! credentials are replaced by `***`.
 //!
-//! Every log line also becomes a row in the database log table, which cannot
-//! keep up with tens of thousands of commands per second (benchmarks,
-//! `--pipe` imports). Each session therefore logs commands individually up to
-//! a budget (a burst of [`LOG_BURST`], then [`LOG_RATE_PER_SEC`] per second);
-//! commands over the budget are still accounted for, by name and count, in a
-//! `Commands not logged individually` line at most once per
-//! [`SUMMARY_INTERVAL`] and when the session ends. Interactive use stays far
-//! below the budget, so every command gets its own line.
+//! The listener's `redis.command_log` setting ([`CommandLogMode`]) picks how
+//! much is logged:
+//! - `full` (default): every command gets its own line, like PostgreSQL. Every
+//!   log line is also a row in the database log table, so bulk traffic
+//!   (`--pipe` imports, benchmarks) costs throughput and database space.
+//! - `sampled`: each session logs commands individually up to a budget (a
+//!   burst of [`LOG_BURST`], then [`LOG_RATE_PER_SEC`] per second); commands
+//!   over the budget are only accounted for, by name and count, in a
+//!   `Commands not logged individually` line at most once per
+//!   [`SUMMARY_INTERVAL`] and when the session ends.
+//! - `off`: the stream is not parsed and no command is logged.
 
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use tracing::{info, warn};
+use warpgate_common::CommandLogMode;
 
 /// Bytes of each argument kept for the log line.
 const MAX_ARG_LOG_BYTES: usize = 256;
@@ -173,6 +177,7 @@ enum State {
 
 #[derive(Debug)]
 pub struct CommandLogger {
+    mode: CommandLogMode,
     state: State,
     line: Vec<u8>,
     args: Vec<Arg>,
@@ -181,16 +186,15 @@ pub struct CommandLogger {
     budget: Budget,
 }
 
-impl Default for CommandLogger {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl CommandLogger {
-    pub fn new() -> Self {
+    pub fn new(mode: CommandLogMode) -> Self {
         Self {
-            state: State::Line,
+            mode,
+            state: if mode == CommandLogMode::Off {
+                State::Disabled
+            } else {
+                State::Line
+            },
             line: Vec::new(),
             args: Vec::new(),
             dropped_args: 0,
@@ -199,8 +203,12 @@ impl CommandLogger {
     }
 
     /// Feeds a chunk of client->target bytes. Logs the commands completed by
-    /// this chunk (within the logging budget, see the module docs).
+    /// this chunk (all of them, or within the logging budget in `sampled`
+    /// mode, see the module docs).
     pub fn feed(&mut self, data: &[u8]) {
+        if self.mode == CommandLogMode::Off {
+            return;
+        }
         self.feed_with(data, Instant::now(), &mut log_line);
     }
 
@@ -377,6 +385,10 @@ impl CommandLogger {
     fn emit_command(&mut self, now: Instant, emit: &mut dyn FnMut(LogLine<'_>)) {
         let args = std::mem::take(&mut self.args);
         let dropped = std::mem::take(&mut self.dropped_args);
+        if self.mode != CommandLogMode::Sampled {
+            emit(LogLine::Command(&format_command(&args, dropped)));
+            return;
+        }
         self.budget.flush(now, false, emit);
         if self.budget.take(now) {
             emit(LogLine::Command(&format_command(&args, dropped)));
@@ -640,7 +652,11 @@ mod tests {
     use super::*;
 
     fn run(chunks: &[&[u8]]) -> (Vec<String>, bool) {
-        let mut logger = CommandLogger::new();
+        run_mode(CommandLogMode::Full, chunks)
+    }
+
+    fn run_mode(mode: CommandLogMode, chunks: &[&[u8]]) -> (Vec<String>, bool) {
+        let mut logger = CommandLogger::new(mode);
         let mut lines = Vec::new();
         let now = Instant::now();
         for chunk in chunks {
@@ -799,8 +815,49 @@ mod tests {
         assert!(disabled);
     }
 
+    /// 100+ junk commands, then the commands an auditor cares about.
+    fn junk_then_real_commands() -> Vec<u8> {
+        let mut pipeline = Vec::new();
+        for i in 0..10_000 {
+            pipeline.extend(resp(&[b"SET", format!("junk{i}").as_bytes(), b"v"]));
+        }
+        pipeline.extend(resp(&[b"DEL", b"customer:42"]));
+        pipeline.extend(resp(&[b"CONFIG", b"SET", b"maxmemory", b"1mb"]));
+        pipeline.extend(resp(&[b"KEYS", b"customer:*"]));
+        pipeline
+    }
+
     #[test]
-    fn rate_limits_individual_lines_but_accounts_for_every_command() {
+    fn full_mode_logs_every_command_with_its_arguments() {
+        let (lines, disabled) = run_mode(CommandLogMode::Full, &[&junk_then_real_commands()]);
+        assert!(!disabled);
+        assert_eq!(lines.len(), 10_003);
+        assert_eq!(lines.first().map(String::as_str), Some("SET junk0 v"));
+        assert_eq!(
+            lines.get(10_000..),
+            Some(
+                &[
+                    "DEL customer:42".to_string(),
+                    "CONFIG SET maxmemory 1mb".to_string(),
+                    "KEYS customer:*".to_string(),
+                ][..]
+            )
+        );
+        assert!(!lines.iter().any(|l| l.starts_with("suppressed")));
+    }
+
+    #[test]
+    fn off_mode_logs_nothing() {
+        let (lines, disabled) = run_mode(CommandLogMode::Off, &[&junk_then_real_commands()]);
+        assert!(lines.is_empty());
+        assert!(disabled);
+        let mut logger = CommandLogger::new(CommandLogMode::Off);
+        logger.feed(b"*abc\r\n"); // not even parsed, so no warning either
+        assert!(matches!(logger.state, State::Disabled));
+    }
+
+    #[test]
+    fn sampled_mode_rate_limits_individual_lines_but_accounts_for_every_command() {
         let lines = std::cell::RefCell::new(Vec::<String>::new());
         let mut emit = |l: LogLine<'_>| match l {
             LogLine::Command(c) => lines.borrow_mut().push(c.to_string()),
@@ -808,7 +865,7 @@ mod tests {
                 .borrow_mut()
                 .push(format!("suppressed {count}: {commands}")),
         };
-        let mut logger = CommandLogger::new();
+        let mut logger = CommandLogger::new(CommandLogMode::Sampled);
         let start = Instant::now();
         let mut pipeline = Vec::new();
         for i in 0..10_000 {
