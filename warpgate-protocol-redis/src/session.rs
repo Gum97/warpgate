@@ -21,6 +21,7 @@ use warpgate_core::{
 };
 
 use crate::client::RedisClient;
+use crate::command_log::CommandLogger;
 use crate::error::RedisError;
 
 pub struct RedisSession<S: AsyncRead + AsyncWrite + Send + Unpin> {
@@ -285,9 +286,13 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin> RedisSession<S> {
         let (mut target_io, target_leftover) = client.into_raw();
         let client_parts = self.framed.into_parts();
         let mut client_io = client_parts.io;
+        // Read-only tap on the client->target bytes: logs each command, like
+        // PostgreSQL's `Query` lines, without altering what is forwarded.
+        let mut command_logger = CommandLogger::new();
         if !client_parts.read_buf.is_empty() {
             // commands the client pipelined right behind AUTH/HELLO
             target_io.write_all(&client_parts.read_buf).await?;
+            command_logger.feed(&client_parts.read_buf);
         }
         if !target_leftover.is_empty() {
             client_io.write_all(&target_leftover).await?;
@@ -332,6 +337,7 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin> RedisSession<S> {
                             debug!(bytes = n, "C->S data");
                             target_io.write_all(chunk).await?;
                             target_io.flush().await?;
+                            command_logger.feed(chunk);
                         }
                         Ok(Err(error)) => {
                             error!(%error, "Error receiving data from client");
@@ -361,6 +367,7 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin> RedisSession<S> {
             };
         }
 
+        command_logger.finish();
         Ok(())
     }
 }
