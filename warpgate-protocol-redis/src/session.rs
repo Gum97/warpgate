@@ -250,7 +250,13 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin> RedisSession<S> {
         admitted: AdmittedTarget<TargetRedisOptions>,
     ) -> Result<(), RedisError> {
         let options = admitted.specific_target().options().clone();
-        let client = match RedisClient::connect(&options, &*self.services.secret_backends).await {
+        let client = match RedisClient::connect(
+            &options,
+            &*self.services.secret_backends,
+            self.hello_version.clone(),
+        )
+        .await
+        {
             Err(error) => {
                 self.send_error("ERR Warpgate target connection failed")
                     .await?;

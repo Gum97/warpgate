@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bytes::{Bytes, BytesMut};
 use futures::{SinkExt, StreamExt};
 use redis_protocol::codec::Resp3;
-use redis_protocol::resp3::types::BytesFrame;
+use redis_protocol::resp3::types::{BytesFrame, RespVersion};
 use tokio::net::TcpStream;
 use tokio_util::codec::Framed;
 use tracing::info;
@@ -22,6 +22,7 @@ impl RedisClient {
     pub async fn connect(
         target: &TargetRedisOptions,
         secrets: &dyn SecretResolver,
+        resp_version: Option<RespVersion>,
     ) -> Result<Self, RedisError> {
         let tcp = TcpStream::connect((target.host.clone(), target.port)).await?;
         tcp.set_nodelay(true)?;
@@ -97,6 +98,31 @@ impl RedisClient {
                 })
                 .await?;
             expect_ok(&mut framed, "AUTH").await?;
+        }
+
+        // The client negotiated RESP3 with Warpgate (`HELLO 3 AUTH ...`), so
+        // the target has to speak RESP3 too, or the client would get RESP2
+        // replies on a connection it believes is RESP3.
+        if resp_version == Some(RespVersion::RESP3) {
+            framed
+                .send(BytesFrame::Array {
+                    data: vec![command_arg("HELLO"), command_arg("3")],
+                    attributes: None,
+                })
+                .await?;
+            match framed.next().await {
+                Some(Ok(BytesFrame::Map { .. })) => {}
+                Some(Ok(BytesFrame::SimpleError { data, .. })) => {
+                    return Err(RedisError::RemoteError(data.to_string()));
+                }
+                Some(Ok(other)) => {
+                    return Err(RedisError::ProtocolError(format!(
+                        "Unexpected reply to HELLO 3: {other:?}"
+                    )));
+                }
+                Some(Err(error)) => return Err(error.into()),
+                None => return Err(RedisError::Eof),
+            }
         }
 
         if let Some(db) = target.database {
