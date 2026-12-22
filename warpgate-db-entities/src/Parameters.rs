@@ -517,7 +517,11 @@ impl Model {
             // Protocols that can't prompt for an OTP
             (
                 MfaEnforcement::Require,
-                Protocol::MySql | Protocol::Postgres | Protocol::Kubernetes,
+                Protocol::MySql
+                | Protocol::Postgres
+                | Protocol::Kubernetes
+                | Protocol::Redis
+                | Protocol::Mongo,
             ) => Some(CredentialKind::WebUserApproval),
         }
     }

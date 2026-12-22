@@ -81,6 +81,20 @@
                         password: '',
                     },
                 },
+                Mongo: {
+                    kind: TargetKind.Mongo,
+                    host: '192.168.0.1',
+                    port: 27017,
+                    tls: {
+                        mode: TlsMode.Preferred,
+                        verify: true,
+                    },
+                    username: 'root',
+                    auth: {
+                        kind: 'Password' as const,
+                        password: '',
+                    },
+                },
                 Kubernetes: {
                     kind: TargetKind.Kubernetes,
                     clusterUrl: 'https://kubernetes.example.com:6443',
@@ -116,6 +130,19 @@
                     interactiveLogon: false,
                     tlsSecurity: RdpTlsSecurity.Tls12,
                     compression: RdpTargetCompression.Remotefx,
+                },
+                Redis: {
+                    kind: TargetKind.Redis,
+                    host: '192.168.0.1',
+                    port: 6379,
+                    tls: {
+                        mode: TlsMode.Disabled,
+                        verify: true,
+                    },
+                    auth: {
+                        kind: 'Password' as const,
+                        password: '',
+                    },
                 },
             }[params.kind]
             if (!options) {

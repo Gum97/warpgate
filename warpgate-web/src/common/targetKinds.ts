@@ -5,7 +5,9 @@ export const TARGET_KIND_LABELS: Record<TargetKind, string> = {
     [TargetKind.Http]: 'HTTP',
     [TargetKind.MySql]: 'MySQL',
     [TargetKind.Postgres]: 'PostgreSQL',
+    [TargetKind.Mongo]: 'MongoDB',
     [TargetKind.Kubernetes]: 'Kubernetes',
     [TargetKind.Vnc]: 'VNC',
     [TargetKind.Rdp]: 'RDP',
+    [TargetKind.Redis]: 'Redis',
 }

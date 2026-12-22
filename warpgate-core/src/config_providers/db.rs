@@ -659,8 +659,10 @@ impl ConfigProvider for DatabaseConfigProvider {
                 ssh,
                 mysql,
                 postgres,
+                mongo,
                 vnc,
                 rdp,
+                redis,
             } = req;
 
             for (protocol, required) in [
@@ -669,8 +671,10 @@ impl ConfigProvider for DatabaseConfigProvider {
                 (Protocol::Ssh, ssh),
                 (Protocol::MySql, mysql),
                 (Protocol::Postgres, postgres),
+                (Protocol::Mongo, mongo),
                 (Protocol::Vnc, vnc),
                 (Protocol::Rdp, rdp),
+                (Protocol::Redis, redis),
             ] {
                 if let Some(required) = required {
                     policy

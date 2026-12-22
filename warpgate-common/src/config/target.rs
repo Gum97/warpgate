@@ -9,9 +9,10 @@ use serde::{Deserialize, Serialize};
 use warpgate_tls::{TlsCryptoLevel, TlsMode};
 
 use super::defaults::{
-    _default_empty_string, _default_empty_vec, _default_mysql_port,
+    _default_empty_string, _default_empty_vec, _default_mongo_port, _default_mysql_port,
     _default_postgres_idle_timeout_str, _default_postgres_port, _default_rdp_port,
-    _default_ssh_ca_mount, _default_ssh_port, _default_username, _default_vnc_port,
+    _default_redis_port, _default_ssh_ca_mount, _default_ssh_port, _default_username,
+    _default_vnc_port,
 };
 use crate::secrets::{MaybeSecretRef, SecretRef, StoredSecrets};
 use crate::{
@@ -407,6 +408,99 @@ pub struct TargetPostgresOptions {
     pub protocol_version: PostgresProtocolVersion,
 }
 
+/// Which AWS service to sign the IAM auth token for. Redis has no RDS
+/// equivalent of its own, so unlike [`DatabaseTargetAuth::IamRole`] the
+/// service has to be picked explicitly.
+#[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Enum, JsonSchema)]
+pub enum RedisIamAuthService {
+    #[serde(rename = "elasticache")]
+    ElastiCache,
+    #[serde(rename = "memorydb")]
+    MemoryDb,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Union, JsonSchema)]
+#[serde(tag = "kind")]
+#[oai(discriminator_name = "kind", one_of)]
+pub enum RedisTargetAuth {
+    #[serde(rename = "password")]
+    Password(DatabaseTargetPasswordAuth),
+    #[serde(rename = "iam_role")]
+    IamRole(RedisIamRoleAuth),
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, JsonSchema)]
+pub struct RedisIamRoleAuth {
+    pub service: RedisIamAuthService,
+}
+
+impl Default for RedisTargetAuth {
+    fn default() -> Self {
+        Self::Password(DatabaseTargetPasswordAuth::default())
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, JsonSchema)]
+pub struct TargetRedisOptions {
+    #[serde(default = "_default_empty_string")]
+    pub host: String,
+
+    #[serde(default = "_default_redis_port")]
+    pub port: u16,
+
+    /// Redis ACL username. Optional, since Redis's legacy default user has none.
+    #[serde(default)]
+    pub username: Option<String>,
+
+    #[serde(default)]
+    pub auth: Option<RedisTargetAuth>,
+
+    #[serde(default)]
+    pub tls: Tls,
+
+    /// Numbered database (`SELECT`) to switch to right after connecting.
+    #[serde(default)]
+    pub database: Option<u8>,
+
+    #[serde(default)]
+    pub idle_timeout: Option<String>,
+
+    /// ElastiCache/MemoryDB cluster or replication-group id to sign the IAM
+    /// auth token for, when `auth` is `IamRole`. Falls back to `host` if unset,
+    /// since the two are only sometimes the same string.
+    #[serde(default)]
+    pub iam_cluster_id: Option<String>,
+
+    /// AWS region to sign the IAM auth token for, when `auth` is `IamRole`.
+    /// Unlike RDS/EKS endpoints, ElastiCache/MemoryDB hostnames don't reliably
+    /// embed a parseable region, so it must be given explicitly here.
+    #[serde(default)]
+    pub iam_region: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, JsonSchema)]
+pub struct TargetMongoOptions {
+    #[serde(default = "_default_empty_string")]
+    pub host: String,
+
+    #[serde(default = "_default_mongo_port")]
+    pub port: u16,
+
+    #[serde(default = "_default_username")]
+    pub username: String,
+
+    #[serde(default)]
+    pub auth: DatabaseTargetAuth,
+
+    #[serde(default)]
+    pub tls: Tls,
+
+    /// The database the target's credentials are verified against
+    /// (`authSource` in a MongoDB connection string). Defaults to `admin`.
+    #[serde(default)]
+    pub auth_source: Option<String>,
+}
+
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq, Object, JsonSchema)]
 pub struct TargetVncOptions {
     #[serde(default = "_default_empty_string")]
@@ -660,10 +754,14 @@ pub enum TargetOptions {
     MySql(TargetMySqlOptions),
     #[serde(rename = "postgres")]
     Postgres(TargetPostgresOptions),
+    #[serde(rename = "mongodb")]
+    Mongo(TargetMongoOptions),
     #[serde(rename = "vnc")]
     Vnc(TargetVncOptions),
     #[serde(rename = "rdp")]
     Rdp(TargetRdpOptions),
+    #[serde(rename = "redis")]
+    Redis(TargetRedisOptions),
 }
 
 impl TargetOptions {
@@ -696,6 +794,15 @@ impl TargetOptions {
                     options.tls_security = RdpTlsSecurity::Tls12;
                 }
             }
+            // Not covered by the global post-quantum target policy (no
+            // `PostQuantumTargetProtocol` variant), but a target that asks
+            // for post-quantum-only TLS itself must not fall back to plaintext
+            Self::Mongo(TargetMongoOptions { tls, .. })
+            | Self::Redis(TargetRedisOptions { tls, .. }) => {
+                if tls.crypto_level == TlsCryptoLevel::PostQuantumOnly {
+                    tls.mode = TlsMode::Required;
+                }
+            }
             Self::Vnc(_) => {}
         }
         self
@@ -717,8 +824,10 @@ impl TargetOptions {
             Self::Kubernetes(_) => Protocol::Kubernetes,
             Self::MySql(_) => Protocol::MySql,
             Self::Postgres(_) => Protocol::Postgres,
+            Self::Mongo(_) => Protocol::Mongo,
             Self::Vnc(_) => Protocol::Vnc,
             Self::Rdp(_) => Protocol::Rdp,
+            Self::Redis(_) => Protocol::Redis,
         }
     }
 
@@ -731,10 +840,11 @@ impl TargetOptions {
         }
     }
 
-    pub fn default_database_name(&self) -> Option<&str> {
+    pub fn default_database_name(&self) -> Option<String> {
         match self {
-            Self::MySql(options) => options.default_database_name.as_deref(),
-            Self::Postgres(options) => options.default_database_name.as_deref(),
+            Self::MySql(options) => options.default_database_name.as_deref().map(String::from),
+            Self::Postgres(options) => options.default_database_name.as_deref().map(String::from),
+            Self::Redis(options) => options.database.map(|db| db.to_string()),
             _ => None,
         }
     }
@@ -814,6 +924,12 @@ impl TargetSecrets for TargetPostgresOptions {
     }
 }
 
+impl TargetSecrets for TargetMongoOptions {
+    fn secrets_mut(&mut self) -> Vec<&mut MaybeSecretRef> {
+        self.auth.secrets_mut()
+    }
+}
+
 impl TargetSecrets for TargetVncOptions {
     fn secrets_mut(&mut self) -> Vec<&mut MaybeSecretRef> {
         match &mut self.auth {
@@ -830,6 +946,15 @@ impl TargetSecrets for TargetRdpOptions {
     }
 }
 
+impl TargetSecrets for TargetRedisOptions {
+    fn secrets_mut(&mut self) -> Vec<&mut MaybeSecretRef> {
+        match &mut self.auth {
+            Some(RedisTargetAuth::Password(auth)) => vec![&mut auth.password],
+            Some(RedisTargetAuth::IamRole(_)) | None => vec![],
+        }
+    }
+}
+
 impl TargetSecrets for TargetOptions {
     fn secrets_mut(&mut self) -> Vec<&mut MaybeSecretRef> {
         match self {
@@ -838,8 +963,10 @@ impl TargetSecrets for TargetOptions {
             Self::Kubernetes(o) => o.secrets_mut(),
             Self::MySql(o) => o.secrets_mut(),
             Self::Postgres(o) => o.secrets_mut(),
+            Self::Mongo(o) => o.secrets_mut(),
             Self::Vnc(o) => o.secrets_mut(),
             Self::Rdp(o) => o.secrets_mut(),
+            Self::Redis(o) => o.secrets_mut(),
         }
     }
 }
@@ -1109,6 +1236,8 @@ mod tests {
             Protocol::Kubernetes => options("kubernetes", json!({"cluster_url": "https://k"})),
             Protocol::MySql => options("mysql", json!({"host": "h"})),
             Protocol::Postgres => options("postgres", json!({"host": "h"})),
+            Protocol::Mongo => options("mongodb", json!({"host": "h"})),
+            Protocol::Redis => options("redis", json!({"host": "h"})),
             Protocol::Vnc => options("vnc", json!({"host": "h"})),
             Protocol::Rdp => options("rdp", json!({"host": "h"})),
         }
@@ -1242,6 +1371,13 @@ mod tests {
         vnc.auth = VncTargetAuth::Password(VncTargetPasswordAuth { password: secret() });
         let mut rdp: TargetRdpOptions = serde_json::from_str("{}").unwrap();
         rdp.auth = RdpTargetAuth::Password(RdpTargetPasswordAuth { password: secret() });
+        let mut mongo: super::TargetMongoOptions = serde_json::from_str("{}").unwrap();
+        mongo.auth =
+            DatabaseTargetAuth::Password(DatabaseTargetPasswordAuth { password: secret() });
+        let mut redis: super::TargetRedisOptions = serde_json::from_str("{}").unwrap();
+        redis.auth = Some(super::RedisTargetAuth::Password(
+            DatabaseTargetPasswordAuth { password: secret() },
+        ));
         let mut k8s_token: TargetKubernetesOptions = serde_json::from_str("{}").unwrap();
         k8s_token.auth = KubernetesTargetAuth::Token(KubernetesTargetTokenAuth { token: secret() });
         let mut k8s_cert: TargetKubernetesOptions = serde_json::from_str("{}").unwrap();
@@ -1256,6 +1392,8 @@ mod tests {
             TargetOptions::Postgres(postgres),
             TargetOptions::Vnc(vnc),
             TargetOptions::Rdp(rdp),
+            TargetOptions::Mongo(mongo),
+            TargetOptions::Redis(redis),
             TargetOptions::Kubernetes(k8s_token),
             TargetOptions::Kubernetes(k8s_cert),
             TargetOptions::Http(serde_json::from_str(r#"{"url":"http://t"}"#).unwrap()),

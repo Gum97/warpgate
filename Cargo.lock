@@ -1703,6 +1703,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cookie-factory"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "396de984970346b0d9e93d1415082923c679e5ae5c3ee3dcbd104f5610af126b"
+
+[[package]]
 name = "core-foundation"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1771,6 +1777,21 @@ checksum = "e75b2483e97a5a7da73ac68a05b629f9c53cff58d8ed1c77866079e18b00dba5"
 dependencies = [
  "digest 0.10.7",
  "spin 0.10.1",
+]
+
+[[package]]
+name = "crc16"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "338089f42c427b86394a5ee60ff321da23a5c89c9d89514c829687b26359fcff"
+
+[[package]]
+name = "crc32c"
+version = "0.6.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f132a176423ee852e8f0a35d43088d1850966b50745be818a88b76f64b1c6cb"
+dependencies = [
+ "rustc_version",
 ]
 
 [[package]]
@@ -5749,6 +5770,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "mongo_common"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "04d9516e74f77bc577282cff03c579b65446aba088e903cf2a4f3d3c6a1035e9"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "crc32c",
+ "hmac 0.12.1",
+ "md-5 0.10.6",
+ "pbkdf2 0.12.2",
+ "rand 0.8.8",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "subtle",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "mongowire"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "45ec3e3070171250d79667859867113c47fb0db4cc0e2f8146b7c09704da5201"
+dependencies = [
+ "async-trait",
+ "bitflags 2.13.2",
+ "bytes",
+ "futures",
+ "mongo_common",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "wirebson",
+]
+
+[[package]]
 name = "multer"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7661,6 +7718,21 @@ dependencies = [
  "x509-parser",
  "yasna",
  "zeroize",
+]
+
+[[package]]
+name = "redis-protocol"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cdba59219406899220fc4cdfd17a95191ba9c9afb719b5fa5a083d63109a9f1"
+dependencies = [
+ "bytes",
+ "bytes-utils",
+ "cookie-factory",
+ "crc16",
+ "log",
+ "nom",
+ "tokio-util",
 ]
 
 [[package]]
@@ -10454,9 +10526,11 @@ dependencies = [
  "warpgate-gitops",
  "warpgate-protocol-http",
  "warpgate-protocol-kubernetes",
+ "warpgate-protocol-mongo",
  "warpgate-protocol-mysql",
  "warpgate-protocol-postgres",
  "warpgate-protocol-rdp",
+ "warpgate-protocol-redis",
  "warpgate-protocol-ssh",
  "warpgate-protocol-vnc",
  "warpgate-tls",
@@ -10947,6 +11021,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "warpgate-protocol-mongo"
+version = "0.28.5"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "futures",
+ "mongo_common",
+ "mongowire",
+ "rustls",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "url",
+ "warpgate-common",
+ "warpgate-common-http",
+ "warpgate-core",
+ "warpgate-tls",
+ "wirebson",
+]
+
+[[package]]
 name = "warpgate-protocol-mysql"
 version = "0.32.0"
 dependencies = [
@@ -11043,6 +11139,31 @@ dependencies = [
  "warpgate-desktop-ui",
  "warpgate-tls",
  "x509-cert 0.2.5",
+]
+
+[[package]]
+name = "warpgate-protocol-redis"
+version = "0.28.0"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "futures",
+ "humantime",
+ "redis-protocol",
+ "rustls",
+ "socket2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tracing",
+ "url",
+ "uuid",
+ "warpgate-aws",
+ "warpgate-common",
+ "warpgate-common-http",
+ "warpgate-core",
+ "warpgate-tls",
 ]
 
 [[package]]
@@ -11856,6 +11977,17 @@ dependencies = [
  "tracing",
  "uuid",
  "widestring",
+]
+
+[[package]]
+name = "wirebson"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "353042ae464dccb125ff034ccd6bc6b56e0e31bf4bb850d9397fcd48789ee616"
+dependencies = [
+ "bytes",
+ "mongo_common",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

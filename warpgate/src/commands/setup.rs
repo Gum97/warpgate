@@ -15,9 +15,9 @@ use uuid::Uuid;
 use warpgate_common::helpers::fs::{secure_directory, secure_file};
 use warpgate_common::version::{repository_file_url, warpgate_version};
 use warpgate_common::{
-    GlobalParams, HttpConfig, KubernetesConfig, ListenEndpoint, MySqlConfig, PostgresConfig,
-    RdpConfig, RoleId, Secret, SshConfig, SshHostKeyVerificationMode, VncConfig, WarpgateConfig,
-    WarpgateConfigStore,
+    GlobalParams, HttpConfig, KubernetesConfig, ListenEndpoint, MongoConfig, MySqlConfig,
+    PostgresConfig, RdpConfig, RedisConfig, RoleId, Secret, SshConfig, SshHostKeyVerificationMode,
+    VncConfig, WarpgateConfig, WarpgateConfigStore,
 };
 use warpgate_core::consts::{BUILTIN_ADMIN_ROLE_NAME, BUILTIN_ADMIN_USERNAME};
 use warpgate_core::db::{connect_to_db_and_migrate, sqlite_url};
@@ -94,9 +94,11 @@ struct Answers {
     ssh: Listener,
     mysql: Listener,
     postgres: Listener,
+    mongo: Listener,
     kubernetes: Listener,
     vnc: Listener,
     rdp: Listener,
+    redis: Listener,
     host_key_verification: SshHostKeyVerificationMode,
     record_sessions: bool,
     admin_password: Secret<String>,
@@ -119,9 +121,11 @@ impl Answers {
             ssh: listener(args.ssh_port, SshConfig::default().listen),
             mysql: listener(args.mysql_port, MySqlConfig::default().listen),
             postgres: listener(args.postgres_port, PostgresConfig::default().listen),
+            mongo: listener(args.mongo_port, MongoConfig::default().listen),
             kubernetes: listener(args.kubernetes_port, KubernetesConfig::default().listen),
             vnc: listener(args.vnc_port, VncConfig::default().listen),
             rdp: listener(args.rdp_port, RdpConfig::default().listen),
+            redis: listener(args.redis_port, RedisConfig::default().listen),
             host_key_verification: args.host_key_verification,
             record_sessions: args.record_sessions,
             admin_password: args.admin_password(),
@@ -174,6 +178,7 @@ impl Answers {
         let mysql = prompt_listener(&theme, "MySQL", MySqlConfig::default().listen, true)?;
         let postgres =
             prompt_listener(&theme, "PostgreSQL", PostgresConfig::default().listen, true)?;
+        let mongo = prompt_listener(&theme, "MongoDB", MongoConfig::default().listen, true)?;
         let kubernetes = prompt_listener(
             &theme,
             "Kubernetes",
@@ -183,6 +188,10 @@ impl Answers {
 
         let vnc = prompt_listener(&theme, "VNC", VncConfig::default().listen, false)?;
         let rdp = prompt_listener(&theme, "RDP", RdpConfig::default().listen, false)?;
+        // Redis listens in plaintext by default (unlike the other DB protocols)
+        // since it has no in-protocol STARTTLS and most self-hosted Redis
+        // deployments run without TLS.
+        let redis = prompt_listener(&theme, "Redis", RedisConfig::default().listen, false)?;
 
         let record_sessions = dialoguer::Confirm::with_theme(&theme)
             .default(true)
@@ -202,9 +211,11 @@ impl Answers {
             ssh,
             mysql,
             postgres,
+            mongo,
             kubernetes,
             vnc,
             rdp,
+            redis,
             host_key_verification: SshHostKeyVerificationMode::default(),
             record_sessions,
             admin_password,
@@ -236,12 +247,22 @@ impl Answers {
                 &mut store.postgres.listen,
             ),
             (
+                &self.mongo,
+                &mut store.mongo.enable,
+                &mut store.mongo.listen,
+            ),
+            (
                 &self.kubernetes,
                 &mut store.kubernetes.enable,
                 &mut store.kubernetes.listen,
             ),
             (&self.vnc, &mut store.vnc.enable, &mut store.vnc.listen),
             (&self.rdp, &mut store.rdp.enable, &mut store.rdp.listen),
+            (
+                &self.redis,
+                &mut store.redis.enable,
+                &mut store.redis.listen,
+            ),
         ] {
             *enable = listener.enable;
             *listen = listener.listen.clone();
@@ -261,6 +282,7 @@ impl Answers {
             (&mut store.http.certificate, &mut store.http.key),
             (&mut store.mysql.certificate, &mut store.mysql.key),
             (&mut store.postgres.certificate, &mut store.postgres.key),
+            (&mut store.mongo.certificate, &mut store.mongo.key),
             (&mut store.kubernetes.certificate, &mut store.kubernetes.key),
             (&mut store.vnc.certificate, &mut store.vnc.key),
             (&mut store.rdp.certificate, &mut store.rdp.key),

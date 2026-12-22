@@ -84,6 +84,10 @@ pub(crate) struct UnattendedSetupArgs {
     #[clap(long)]
     pub(crate) postgres_port: Option<u16>,
 
+    /// Enable MongoDB and set port
+    #[clap(long)]
+    pub(crate) mongo_port: Option<u16>,
+
     /// Enable Kubernetes and set port
     #[clap(long)]
     pub(crate) kubernetes_port: Option<u16>,
@@ -95,6 +99,10 @@ pub(crate) struct UnattendedSetupArgs {
     /// Enable RDP and set port
     #[clap(long)]
     pub(crate) rdp_port: Option<u16>,
+
+    /// Enable Redis and set port
+    #[clap(long)]
+    pub(crate) redis_port: Option<u16>,
 
     /// Enable session recording
     #[clap(long)]

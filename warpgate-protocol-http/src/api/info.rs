@@ -29,9 +29,11 @@ pub struct PortsInfo {
     http: Option<u16>,
     mysql: Option<u16>,
     postgres: Option<u16>,
+    mongo: Option<u16>,
     kubernetes: Option<u16>,
     vnc: Option<u16>,
     rdp: Option<u16>,
+    redis: Option<u16>,
 }
 
 #[derive(Serialize, Object)]
@@ -40,9 +42,11 @@ pub struct ExternalHostsInfo {
     http: Option<String>,
     mysql: Option<String>,
     postgres: Option<String>,
+    mongo: Option<String>,
     kubernetes: Option<String>,
     vnc: Option<String>,
     rdp: Option<String>,
+    redis: Option<String>,
 }
 
 #[derive(Serialize, Object, Debug)]
@@ -286,6 +290,12 @@ impl Api {
                     .external_host
                     .clone()
                     .or_else(|| fallback_host.clone()),
+                mongo: config
+                    .store
+                    .mongo
+                    .external_host
+                    .clone()
+                    .or_else(|| fallback_host.clone()),
                 kubernetes: config
                     .store
                     .kubernetes
@@ -301,6 +311,12 @@ impl Api {
                 rdp: config
                     .store
                     .rdp
+                    .external_host
+                    .clone()
+                    .or_else(|| fallback_host.clone()),
+                redis: config
+                    .store
+                    .redis
                     .external_host
                     .clone()
                     .or_else(|| fallback_host.clone()),
@@ -380,6 +396,11 @@ impl Api {
                     } else {
                         None
                     },
+                    mongo: if config.store.mongo.enable {
+                        Some(config.store.mongo.external_port())
+                    } else {
+                        None
+                    },
                     kubernetes: if config.store.kubernetes.enable {
                         Some(config.store.kubernetes.external_port())
                     } else {
@@ -395,6 +416,11 @@ impl Api {
                     } else {
                         None
                     },
+                    redis: if config.store.redis.enable {
+                        Some(config.store.redis.external_port())
+                    } else {
+                        None
+                    },
                 }
             } else {
                 PortsInfo {
@@ -402,9 +428,11 @@ impl Api {
                     http: None,
                     mysql: None,
                     postgres: None,
+                    mongo: None,
                     kubernetes: None,
                     vnc: None,
                     rdp: None,
+                    redis: None,
                 }
             },
             control_plane_host: config

@@ -1,0 +1,66 @@
+name: Build amd64 image
+# Builds docker/Dockerfile on a native x86-64 runner. Nothing is published:
+# the image is kept as a workflow artifact.
+permissions:
+  contents: read
+on:
+  push:
+    branches: [ 'build/**' ]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          file: docker/Dockerfile
+          context: .
+          push: false
+          load: true
+          tags: warpgate:ci
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          platforms: linux/amd64
+          provenance: false
+
+      - name: Test image
+        run: |
+          test "$(uname -m)" = x86_64
+          docker run --rm warpgate:ci version
+          docker volume create warpgate-smoke
+          docker run --rm -v warpgate-smoke:/data -e WARPGATE_ADMIN_PASSWORD=smoke warpgate:ci \
+            unattended-setup --data-path /data --http-port 8888 --ssh-port 2222
+          docker run -d --name warpgate-smoke -v warpgate-smoke:/data warpgate:ci
+          for _ in $(seq 30); do
+            if docker exec warpgate-smoke /usr/local/bin/warpgate healthcheck >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs warpgate-smoke
+          exit 1
+
+      - name: Save image
+        run: |
+          mkdir out
+          docker image inspect warpgate:ci --format '{{.Id}} {{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' | tee out/image.txt
+          docker save warpgate:ci | gzip > out/warpgate-amd64.tar.gz
+          (cd out && sha256sum warpgate-amd64.tar.gz | tee SHA256SUMS)
+
+      - name: Upload image
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: warpgate-amd64
+          path: out/
+          if-no-files-found: error
+          retention-days: 7

@@ -106,6 +106,32 @@ export const protocolInfo: Partial<Record<TargetKind, string>> = {
 * Web approval (browser link prompt)
 `,
 
+    [TargetKind.Mongo]: `
+## Warpgate ↔ target
+
+* Authenticates against the target with SCRAM-SHA-256 using the stored password.
+* TLS at target is optional.
+* The credentials are verified against the \`auth source\` database (default: \`admin\`).
+
+## Warpgate ↔ client
+
+* TLS is optional and detected automatically per connection (\`tls=true\` recommended).
+* Client authenticates with SASL PLAIN (cleartext password) — use TLS to protect it.
+
+## MongoDB protocol
+
+* OP_MSG messages are proxied; the legacy \`hello\`/\`isMaster\` handshake is answered by Warpgate.
+* Minimum target: MongoDB 4.0+ (SCRAM-SHA-256), minimum client: MongoDB 3.6+ (OP_MSG).
+* Compression and checksums are not negotiated.
+* Users connect with \`authMechanism=PLAIN\` and a \`user#target\` username.
+* Clients must use TLS (\`tls=true\`, \`mongosh --tls\`): PLAIN sends the password in clear text, so plaintext clients are refused unless \`mongo.require_client_tls: false\` is set in the config.
+
+## Supported Warpgate credentials
+
+* Password
+* Ticket
+`,
+
     [TargetKind.Kubernetes]: `
 ## Warpgate ↔ target
 
@@ -179,6 +205,29 @@ export const protocolInfo: Partial<Record<TargetKind, string>> = {
 * Password
 * OTP
 * Web approval
+* Ticket
+`,
+
+    [TargetKind.Redis]: `
+## Warpgate ↔ target
+
+* Authenticates with a stored password (optionally with a Redis ACL username), or an IAM role (ElastiCache/MemoryDB auth token).
+* TLS at target is optional.
+
+## Warpgate ↔ client
+
+* TLS is optional: the listener runs in plaintext unless a certificate is configured.
+* Client authenticates with \`AUTH <user> <password>\` or \`HELLO <proto> AUTH <user> <password>\`; a bare \`HELLO\`/other command before authenticating gets a \`NOAUTH\` error, same as a \`requirepass\`-enabled Redis.
+* The legacy no-username \`AUTH <password>\` form is rejected, since there's nowhere to encode the target name.
+
+## Redis protocol
+
+* RESP2 and RESP3, including pub/sub and transactions.
+* Minimum target: any RESP2/RESP3-speaking Redis-compatible server.
+
+## Supported Warpgate credentials
+
+* Password
 * Ticket
 `,
 }

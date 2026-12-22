@@ -2051,6 +2051,9 @@
           "postgres": {
             "type": "string"
           },
+          "mongo": {
+            "type": "string"
+          },
           "kubernetes": {
             "type": "string"
           },
@@ -2058,6 +2061,9 @@
             "type": "string"
           },
           "rdp": {
+            "type": "string"
+          },
+          "redis": {
             "type": "string"
           }
         }
@@ -2492,6 +2498,10 @@
             "type": "integer",
             "format": "uint16"
           },
+          "mongo": {
+            "type": "integer",
+            "format": "uint16"
+          },
           "kubernetes": {
             "type": "integer",
             "format": "uint16"
@@ -2501,6 +2511,10 @@
             "format": "uint16"
           },
           "rdp": {
+            "type": "integer",
+            "format": "uint16"
+          },
+          "redis": {
             "type": "integer",
             "format": "uint16"
           }
@@ -2639,8 +2653,10 @@
           "MySql",
           "Ssh",
           "Postgres",
+          "Mongo",
           "Vnc",
-          "Rdp"
+          "Rdp",
+          "Redis"
         ]
       },
       "TargetSnapshot": {
@@ -2890,6 +2906,12 @@
               "$ref": "#/components/schemas/CredentialKind"
             }
           },
+          "mongo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CredentialKind"
+            }
+          },
           "vnc": {
             "type": "array",
             "items": {
@@ -2897,6 +2919,12 @@
             }
           },
           "rdp": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CredentialKind"
+            }
+          },
+          "redis": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CredentialKind"

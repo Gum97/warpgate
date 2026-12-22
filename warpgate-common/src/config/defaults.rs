@@ -23,12 +23,20 @@ pub const fn _default_postgres_port() -> u16 {
     5432
 }
 
+pub const fn _default_mongo_port() -> u16 {
+    27017
+}
+
 pub const fn _default_vnc_port() -> u16 {
     5900
 }
 
 pub const fn _default_rdp_port() -> u16 {
     3389
+}
+
+pub const fn _default_redis_port() -> u16 {
+    6379
 }
 
 #[inline]
@@ -74,6 +82,11 @@ pub fn _default_postgres_listen() -> ListenEndpoint {
 }
 
 #[inline]
+pub fn _default_mongo_listen() -> ListenEndpoint {
+    ListenEndpoint::from(SocketAddr::new(Ipv6Addr::UNSPECIFIED.into(), 37017))
+}
+
+#[inline]
 pub fn _default_kubernetes_listen() -> ListenEndpoint {
     ListenEndpoint::from(SocketAddr::new(Ipv6Addr::UNSPECIFIED.into(), 8443))
 }
@@ -86,6 +99,11 @@ pub fn _default_vnc_listen() -> ListenEndpoint {
 #[inline]
 pub fn _default_rdp_listen() -> ListenEndpoint {
     ListenEndpoint::from(SocketAddr::new(Ipv6Addr::UNSPECIFIED.into(), 3389))
+}
+
+#[inline]
+pub fn _default_redis_listen() -> ListenEndpoint {
+    ListenEndpoint::from(SocketAddr::new(Ipv6Addr::UNSPECIFIED.into(), 6379))
 }
 
 #[inline]

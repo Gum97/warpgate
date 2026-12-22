@@ -27,6 +27,11 @@
             description: 'Expose access to a database server',
         },
         {
+            value: TargetKind.Mongo,
+            description: 'Expose access to a MongoDB server',
+            experimental: true,
+        },
+        {
             value: TargetKind.Kubernetes,
             description:
                 'Expose Kubernetes API protocol for tools like kubectl',
@@ -38,6 +43,11 @@
         {
             value: TargetKind.Rdp,
             description: 'Access a Windows remote desktop in the browser',
+        },
+        {
+            value: TargetKind.Redis,
+            description: 'Expose access to a Redis-compatible server',
+            experimental: true,
         },
     ]
 </script>

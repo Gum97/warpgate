@@ -1,6 +1,7 @@
 use super::target::{
-    Target, TargetHTTPOptions, TargetKubernetesOptions, TargetMySqlOptions, TargetOptions,
-    TargetPostgresOptions, TargetRdpOptions, TargetSSHOptions, TargetVncOptions,
+    Target, TargetHTTPOptions, TargetKubernetesOptions, TargetMongoOptions, TargetMySqlOptions,
+    TargetOptions, TargetPostgresOptions, TargetRdpOptions, TargetRedisOptions, TargetSSHOptions,
+    TargetVncOptions,
 };
 use crate::{PostQuantumPolicy, Protocol, WarpgateError};
 
@@ -42,8 +43,10 @@ target_options_variant!(Http, TargetHTTPOptions, Protocol::Http);
 target_options_variant!(Kubernetes, TargetKubernetesOptions, Protocol::Kubernetes);
 target_options_variant!(MySql, TargetMySqlOptions, Protocol::MySql);
 target_options_variant!(Postgres, TargetPostgresOptions, Protocol::Postgres);
+target_options_variant!(Mongo, TargetMongoOptions, Protocol::Mongo);
 target_options_variant!(Vnc, TargetVncOptions, Protocol::Vnc);
 target_options_variant!(Rdp, TargetRdpOptions, Protocol::Rdp);
+target_options_variant!(Redis, TargetRedisOptions, Protocol::Redis);
 
 /// A [`Target`], optionally narrowed down to a specific protocol/type
 #[derive(Debug, Clone)]

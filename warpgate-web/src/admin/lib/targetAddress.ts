@@ -10,8 +10,10 @@ export const DEFAULT_PORTS: { [K in PortKind]: number } = {
     Ssh: 22,
     MySql: 3306,
     Postgres: 5432,
+    Mongo: 27017,
     Rdp: 3389,
     Vnc: 5900,
+    Redis: 6379,
 }
 
 function hostPort({ kind, host, port }: OptionsOf<PortKind>): string {
@@ -26,9 +28,11 @@ const ADDRESS: { [K in TargetKindName]: (_: OptionsOf<K>) => string } = {
     Http: o => o.url,
     MySql: hostPort,
     Postgres: hostPort,
+    Mongo: hostPort,
     Kubernetes: o => o.clusterUrl,
     Rdp: hostPort,
     Vnc: hostPort,
+    Redis: hostPort,
 }
 
 export function targetAddress(options: TargetOptions): string {

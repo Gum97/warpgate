@@ -220,9 +220,11 @@ pub enum Protocol {
     Ssh,
     MySql,
     Postgres,
+    Mongo,
     Kubernetes,
     Vnc,
     Rdp,
+    Redis,
 }
 
 impl Protocol {
@@ -236,9 +238,11 @@ impl Protocol {
             Self::Ssh => "SSH",
             Self::MySql => "MySQL",
             Self::Postgres => "PostgreSQL",
+            Self::Mongo => "MongoDB",
             Self::Kubernetes => "Kubernetes",
             Self::Vnc => "VNC",
             Self::Rdp => "RDP",
+            Self::Redis => "Redis",
         }
     }
 }
