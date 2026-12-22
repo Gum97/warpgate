@@ -1,6 +1,6 @@
-name: Build amd64 image
-# Builds docker/Dockerfile on a native x86-64 runner. Nothing is published:
-# the image is kept as a workflow artifact.
+name: Build images
+# Builds docker/Dockerfile on native x86-64 and ARM runners. Nothing is
+# published: the images are kept as workflow artifacts.
 permissions:
   contents: read
 on:
@@ -9,7 +9,13 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: amd64, machine: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: arm64, machine: aarch64 }
     timeout-minutes: 120
     steps:
       - name: Checkout repository
@@ -30,12 +36,12 @@ jobs:
           load: true
           tags: warpgate:ci
           labels: org.opencontainers.image.revision=${{ github.sha }}
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           provenance: false
 
       - name: Test image
         run: |
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = ${{ matrix.machine }}
           docker run --rm warpgate:ci version
           docker volume create warpgate-smoke
           docker run --rm -v warpgate-smoke:/data -e WARPGATE_ADMIN_PASSWORD=smoke warpgate:ci \
@@ -54,13 +60,13 @@ jobs:
         run: |
           mkdir out
           docker image inspect warpgate:ci --format '{{.Id}} {{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' | tee out/image.txt
-          docker save warpgate:ci | gzip > out/warpgate-amd64.tar.gz
-          (cd out && sha256sum warpgate-amd64.tar.gz | tee SHA256SUMS)
+          docker save warpgate:ci | gzip > out/warpgate-${{ matrix.arch }}.tar.gz
+          (cd out && sha256sum warpgate-${{ matrix.arch }}.tar.gz | tee SHA256SUMS)
 
       - name: Upload image
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: warpgate-amd64
+          name: warpgate-${{ matrix.arch }}
           path: out/
           if-no-files-found: error
           retention-days: 7
